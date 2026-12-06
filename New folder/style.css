@@ -1,0 +1,8 @@
+*{box-sizing:border-box}
+body{margin:0;padding:8px;font-family:system-ui,sans-serif;background:#111;color:#eee;overflow-x:hidden}
+button{display:block;width:100%;margin:8px 0;padding:14px;font-size:16px;border:0;border-radius:10px;background:#2a9df4;color:#fff;cursor:pointer}
+button:active{transform:scale(.97)}
+#stage{position:relative;height:60vh;overflow:hidden;margin-top:10px;background:#1a1a1a;border-radius:10px}
+.box{position:absolute;width:38px;height:38px;background:#f4a;border-radius:8px}
+@keyframes spin{to{transform:rotate(360deg) scale(1.6)}}
+.box.animate{animation:spin .4s linear infinite;will-change:transform}
