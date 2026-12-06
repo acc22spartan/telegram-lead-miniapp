@@ -32,6 +32,7 @@ const esc = s => String(s ?? '').replace(/[<>&"']/g, c => ({ '<':'&lt;','>':'&gt
 const cap = (s, n) => String(s ?? '').slice(0, n);
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : null; };
 const bool = v => v === true || v === false ? v : null;
+const codeOf = () => crypto.randomBytes(3).toString('hex').toUpperCase();
 
 const isPriv = ip => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|f[cd][0-9a-f]{2}:)/i.test(ip);
 
@@ -173,8 +174,7 @@ const coord = v => num(v) ?? 0;
 
 function mismatches(r) {
   const out = [];
-  const jsUa = r.device?.ua || '';
-  const hdrUa = r.hdrUa || '';
+  const jsUa = r.device?.ua || '', hdrUa = r.hdrUa || '';
   if (jsUa && hdrUa && jsUa !== hdrUa) out.push('UA هدر با JS یکی نیست');
   const al = (r.hdrLang || '').split(',')[0].split('-')[0].toLowerCase();
   const jl = (r.device?.langs?.[0] || '').split('-')[0].toLowerCase();
@@ -188,6 +188,7 @@ function mismatches(r) {
     const off = -Number(r.device.tzOff) / 60;
     if (cc && Math.abs(off) < 0.01 && !/^(GB|IE|PT|IS)$/.test(cc)) out.push('TZ روی UTC است');
   }
+  if (r.motion_ok === true && r.sensors?.motion?.length === 0) out.push('اجازه‌ی سنسور داده شد ولی داده نیامد');
   return out;
 }
 
@@ -198,6 +199,7 @@ function buildText(r) {
 
   L.push('<b>— بازدید —</b>');
   L.push(`<code>${esc(r.ts)}</code> · fp <code>${esc(r.fp)}</code> · ${esc(r.stage || '-')} · ${Math.round((r.dwell || 0)/1000)}s`);
+  if (r.code) L.push(`<b>کد پیگیری: <code>${esc(r.code)}</code></b>`);
   if (mm.length) { L.push(''); for (const m of mm) L.push(`<b>⚠ ${m}</b>`); }
   L.push('');
   if (u) {
@@ -229,7 +231,7 @@ function buildText(r) {
   L.push(`TZ: ${esc(d.tz)} · ${utcOff(d.tzOff)} · Intl: ${esc(JSON.stringify(r.intl || {}))}`);
   L.push(`اتصال: ${esc(d.net?.type || '-')} · ${d.net?.down ?? '-'}Mb · RTT ${d.net?.rtt ?? '-'} · RTT واقعی: ${r.rttMs ?? '-'}ms`);
   if (g) L.push(`<b>موقعیت</b> (${esc(g.src)}): <a href="https://maps.google.com/?q=${coord(g.lat)},${coord(g.lng)}">${coord(g.lat)}, ${coord(g.lng)}</a> ±${Math.round(Number(g.acc) || 0)}m`);
-  else if (r.geo_tried) L.push('موقعیت: <b>تلاش شد، نشد</b>');
+  else if (r.geo_tried) L.push(`موقعیت: <b>تلاش شد، نشد</b> (${r.geo_tries ?? 0} بار)`);
   else L.push('موقعیت: دکمه زده نشد');
   L.push('');
   L.push('<b>دستگاه</b>');
@@ -240,6 +242,8 @@ function buildText(r) {
   L.push(`بیومتریک: ${r.bio ? (r.bio.a ? esc(r.bio.t || 'بله') : 'ندارد') : '-'} · standalone: ${r.misc?.standalone ?? '-'}`);
   L.push(`قابلیت: ${esc(JSON.stringify(r.misc?.dev || {}))} · بازی: ${r.misc?.gamepads ?? '-'} · افزونه: ${r.misc?.plugins ?? '-'}`);
   L.push(`رسانه: ${esc((r.media || []).join(',') || '-')} · نرخ نمونه: ${r.misc?.sampleRate ?? '-'}`);
+  L.push(`تکان: ${s.shake ?? '-'} · نگه‌داشت: ${s.hold ?? '-'}ms · motion: ${s.motion?.length ?? 0} نمونه · accel: ${esc(JSON.stringify(s.accel ?? null))}`);
+  L.push(`جهت‌نما: ${esc(JSON.stringify(s.orient ?? null))}`);
   L.push('');
   L.push(`chat_type: ${esc(r.meta?.chat_type || '-')} · start_param: ${esc(r.meta?.start_param || '-')} · امضا: ${r.meta?.has_sig ? 'دارد' : 'ندارد'}`);
   L.push(`مسیر: ${esc(r.page || '-')}`);
@@ -322,12 +326,15 @@ app.post('/api/collect', rateLimit, async (req, res) => {
       hdrUa: cap(req.headers['user-agent'], 300), hdrLang: cap(req.headers['accept-language'], 120),
       geo: b.geo ? { lat:num(b.geo.lat), lng:num(b.geo.lng), acc:num(b.geo.acc), src:cap(b.geo.src,8) } : null,
       geo_tried: !!b.geo_tried,
+      geo_tries: num(b.geo_tries),
+      code: null,
       sensors: {
         motion: Array.isArray(b.sensors?.motion) ? b.sensors.motion.slice(0,12).map(a => Array.isArray(a) ? a.slice(0,3).map(x => num(x) ?? 0) : []) : [],
         accel: b.sensors?.accel && typeof b.sensors.accel === 'object'
           ? { x:num(b.sensors.accel.x), y:num(b.sensors.accel.y), z:num(b.sensors.accel.z) } : null,
         orient: b.sensors?.orient && typeof b.sensors.orient === 'object'
-          ? { a:num(b.sensors.orient.alpha), b:num(b.sensors.orient.beta), g:num(b.sensors.orient.gamma) } : null
+          ? { a:num(b.sensors.orient.alpha), b:num(b.sensors.orient.beta), g:num(b.sensors.orient.gamma) } : null,
+        shake: num(b.sensors?.shake), hold: num(b.sensors?.hold)
       },
       motion_ok: bool(b.motion_ok),
       device,
@@ -351,16 +358,20 @@ app.post('/api/collect', rateLimit, async (req, res) => {
 
     if (!BOT_TOKEN || !ADMIN_CHAT_ID) return res.json({ ok:true, valid: !!user, note:'bot not configured' });
 
+    const isExit = String(rec.stage).endsWith(':exit');
     const key = `${fp}:${user?.id || '-'}`;
     const now = Date.now();
     const first = now - (lastSeen.get(key) || 0) > DEDUPE_MS;
     const firstFp = now - (lastSeen.get('fp:' + fp) || 0) > DOC_EVERY_MS;
     lastSeen.set(key, now);
     if (firstFp) lastSeen.set('fp:' + fp, now);
-    res.json({ ok:true, valid: !!user });
 
-    const isExit = r.rec_stage_exit;
-    if (!first && !b.force && !isExit) return;
+    if (rec.stage === 'done') rec.code = codeOf();
+    res.json({ ok:true, valid: !!user, code: rec.code });
+
+    if (!first && !b.force) return;
+    if (isExit && !first) return;
+
     rec.ipinfo = await ipInfo(ip);
     rec.rttMs = Date.now() - t0;
     fs.appendFile(LOG_FILE, JSON.stringify(rec) + '\n', () => {});
@@ -400,6 +411,32 @@ app.get('/api/export', (req, res) => {
   if (!EXPORT_KEY || req.query.key !== EXPORT_KEY) return res.sendStatus(403);
   if (!fs.existsSync(LOG_FILE)) return res.type('text/plain').send('');
   res.type('text/plain').send(fs.readFileSync(LOG_FILE,'utf8'));
+});
+
+app.get('/api/funnel', (req, res) => {
+  if (!EXPORT_KEY || req.query.key !== EXPORT_KEY) return res.sendStatus(403);
+  const order = ['boot','id','scan','geo','shake','hold','done'];
+  const reached = Object.fromEntries(order.map(k => [k, 0]));
+  const perFp = new Map();
+  const events = {};
+  let total = 0;
+  try {
+    for (const l of fs.readFileSync(LOG_FILE,'utf8').split('\n').filter(Boolean)) {
+      let o; try { o = JSON.parse(l); } catch { continue; }
+      if (!o.stage || !o.fp) continue;
+      const st = String(o.stage).replace(':exit','');
+      events[st] = (events[st] || 0) + 1;
+      const cur = perFp.get(o.fp) || new Set();
+      if (st === 'done') total++;
+      cur.add(st); perFp.set(o.fp, cur);
+    }
+  } catch {}
+  for (const [, set] of perFp) {
+    let best = -1;
+    for (const k of order) if (set.has(k)) best = Math.max(best, order.indexOf(k));
+    if (best >= 0) reached[order[best]]++;
+  }
+  res.json({ devices: perFp.size, completed: total, reached, events });
 });
 
 app.get('/healthz', (_, res) => res.send('ok'));
