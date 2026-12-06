@@ -1,0 +1,38 @@
+:root{
+  --bg:#050008;
+  --fg:#e8e8f0;
+  --accent:#ff2ad4;
+  --pad-t:env(safe-area-inset-top,0px);
+  --pad-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{
+  margin:0;height:100%;width:100%;overflow:hidden;
+  background:var(--bg);color:var(--fg);
+  font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;
+  overscroll-behavior:none;touch-action:manipulation;
+  -webkit-user-select:none;user-select:none;
+}
+
+/* --- ذرات --- */
+.p{
+  position:fixed;width:6px;height:6px;border-radius:50%;
+  background:var(--accent);
+  contain:layout style;
+  animation:j 1s linear infinite;
+  pointer-events:none;
+}
+@keyframes j{
+  from{transform:translate3d(0,0,0) scale(.4);opacity:1}
+  to  {transform:translate3d(0,-120px,0) scale(2.2);opacity:0}
+}
+
+/* --- HUD --- */
+#hud{
+  position:fixed;z-index:9;left:0;right:0;
+  bottom:calc(var(--pad-b) + 8px);
+  display:flex;justify-content:space-between;
+  padding:0 12px;pointer-events:none;
+  color:#39ff88;font-size:11px;letter-spacing:.06em;
+  text-shadow:0 0 6px #39ff88;
+}
