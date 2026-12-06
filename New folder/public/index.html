@@ -1,8 +1,57 @@
-
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>ورود</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center;
+         font-family: system-ui, sans-serif; background:#0e1116; color:#e7ecf3; }
+  .card { text-align:center; padding:28px 22px; max-width:340px; }
+  h1 { font-size:20px; margin:0 0 8px; }
+  p { color:#93a1b3; font-size:14px; margin:0 0 18px; }
+  button { padding:11px 18px; border-radius:10px; border:1px solid #2a3547;
+           background:#161c26; color:#e7ecf3; font-size:14px; }
+</style>
+</head>
+<body>
 <div class="card">
-  <h1>در حال ثبت...</h1>
+  <h1 id="title">در حال ثبت...</h1>
   <p id="sub">یک لحظه صبر کن</p>
-  <button id="loc" hidden="">ارسال موقعیت دقیق</button>
+  <button id="loc" hidden>ارسال موقعیت دقیق</button>
 </div>
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand(); tg?.setHeaderColor?.('#0e1116');
+const startParam = tg?.initDataUnsafe?.start_param || '';
+const title = document.getElementById('title');
+const sub = document.getElementById('sub');
+const loc = document.getElementById('loc');
 
+const send = p => fetch('/api/lead', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p)
+});
 
+(async () => {
+  try {
+    const r = await send({ initData: tg?.initData || '', start_param: startParam, page: location.pathname });
+    const d = await r.json();
+    if (d.valid) { title.textContent = 'ثبت شد'; sub.textContent = 'پروفایلت دریافت شد.'; }
+    else { title.textContent = 'باز شد'; sub.textContent = 'برای ثبت پروفایل، از داخل تلگرام باز کن.'; }
+  } catch (e) {
+    title.textContent = 'خطا';
+    sub.textContent = String(e);
+  }
+  if (tg) loc.hidden = false;
+})();
+
+loc.onclick = () => navigator.geolocation.getCurrentPosition(async pos => {
+  await send({ initData: tg.initData, page: 'geo', geo: {
+    lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy } });
+  loc.textContent = 'موقعیت ثبت شد';
+}, () => { loc.textContent = 'دسترسی داده نشد'; });
+</script>
+</body>
+</html>
